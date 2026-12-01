@@ -98,7 +98,7 @@ use App\Http\Controllers\TicketExecutorAttachmentController;
 use App\Http\Controllers\ResolveTicketController;
 
 
-Route::middleware('throttle:15,1')->group(function () {
+Route::middleware('throttle:guest-pages')->group(function () {
     Route::get('/', [AuthController::class, 'loginPage'])->name('login')->middleware('guest');
     Route::get('/lang/{lang}', function (Request $request, string $lang) {
         session(['applocale' => $lang]);
@@ -109,10 +109,13 @@ Route::middleware('throttle:15,1')->group(function () {
 
         return redirect($isSameHost ? $referer : route('login'));
     })->whereIn('lang', ['en', 'id'])->name('lang.switch');
-    Route::post('/login', [AuthController::class, 'login'])->name('login.post');
     // Route::get('/about', [dashboardController::class, 'aboutUs'])->name('about');
 
 });
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.post');
+// Tanpa syarat role, supaya user yang role-nya dicabut tetap bisa keluar
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout.post');
+
 Route::middleware(['auth', 'role:admin|human|executor'])->group(function () {
     Route::get('/dashboard', [dashboardController::class, 'dashboardPage'])->name('dashboard');
     // Route::post('/tickets/{ticketId}/attachments', [TicketAttachmentController::class, 'store'])->name('attachments.store');
@@ -141,8 +144,6 @@ Route::get('/dashboard/filteronprogress', [dashboardController::class, 'dashboar
 
     Route::get('/editopenticket/{hash}', [dashboardController::class, 'edit'])->name('editopenticket');
     Route::get('/showopenticket/{hash}', [dashboardController::class, 'show'])->name('showopenticket');
-    Route::post('/logout', [AuthController::class, 'logout'])
-        ->name('logout.post');
     Route::post('/updateroles', [ProfileController::class, 'updateActiveRole'])
         ->name('profile.update-active-role');
     Route::get('/profile', [ProfileController::class, 'profile'])->name('profile');

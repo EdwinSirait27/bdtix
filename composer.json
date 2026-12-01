@@ -3,7 +3,10 @@
     "name": "laravel/laravel",
     "type": "project",
     "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "keywords": [
+        "laravel",
+        "framework"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.2",
@@ -31,11 +34,10 @@
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/"
         },
-         "files": [
-        "app/Helpers/FileHelper.php"
-    ]
+        "files": [
+            "app/Helpers/FileHelper.php"
+        ]
     },
-    
     "autoload-dev": {
         "psr-4": {
             "Tests\\": "tests/"
@@ -92,7 +94,12 @@
             "block-insecure": false
         },
         "audit": {
-            "ignore": ["[PKSA-y2cr-5h3j-g3ys, PKSA-2kqm-ps5x-s4f5]"]
+            "ignore": [
+                "[PKSA-y2cr-5h3j-g3ys, PKSA-2kqm-ps5x-s4f5]"
+            ]
+        },
+        "platform": {
+            "php": "8.2.35"
         }
     },
     "minimum-stability": "stable",

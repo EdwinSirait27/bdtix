@@ -31,6 +31,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 use Illuminate\Auth\AuthenticationException;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\PermissionMiddleware;
@@ -43,12 +44,16 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->trustProxies(at: '*');
+        // Daftar IP proxy ada di config/trustedproxy.php (dipasang di AppServiceProvider).
+        // X-Forwarded-Host sengaja tidak dipercaya: Nginx tidak menimpanya, sehingga client bisa
+        // memalsukan domain pada URL yang di-generate (termasuk tautan di pesan WA).
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
 
         // Web middleware group
         $middleware->appendToGroup('web', [
             \App\Http\Middleware\SetLocale::class,
             \App\Http\Middleware\SecurityHeaders::class,
+            \App\Http\Middleware\EnsureAccountActive::class,
         ]);
 
         // Alias middleware (WAJIB Laravel 11/12)
@@ -61,8 +66,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
 
         $exceptions->render(function (AuthenticationException $e, $request) {
+            // AJAX mendapat 401, bukan HTML halaman login
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            // guest() menyimpan halaman tujuan (mis. tautan tiket dari WA) untuk dibuka setelah login
             return redirect()
-                ->route('login')
+                ->guest(route('login'))
                 ->with('error', 'you must login first.');
         });
 

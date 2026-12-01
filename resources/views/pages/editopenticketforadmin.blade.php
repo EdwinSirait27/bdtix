@@ -112,8 +112,10 @@
                     <h3 class="text-sm font-medium text-blue-400 mb-1">Tickets from
                         {{ optional($ticket->user->employee)->employee_name }}</h3>
                     <p class="text-xs text-slate-400 leading-relaxed">Date : {{ $createdat }}</p>
+                    <p class="text-xs text-slate-400 leading-relaxed">Ticket No : {{ $ticket->ticket_number ?? '-' }}</p>
                     <p class="text-xs text-slate-400 leading-relaxed">Queue Number : {{ optional($ticket)->queue_number }}
                     </p>
+                    <x-response-overdue-badge :ticket="$ticket" />
                 </div>
             </div>
         </div>
@@ -253,7 +255,7 @@
                     placeholder="Describe your problem in detail..."
                     class="w-full px-4 py-3.5 bg-slate-800 border border-slate-700 rounded-md text-ink placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-colors duration-200 resize-none">{{ old('description', $ticket->description) }}</textarea>
                 <div class="flex items-center justify-between mt-2">
-                    <p class="text-xs text-slate-500">minimum 10 character</p>
+                    <p class="text-xs text-slate-500">minimum 5 character</p>
                     <p class="text-xs text-slate-500"><span id="descCharCount">0</span> / 500</p>
                 </div>
             </div>
@@ -272,7 +274,7 @@
                     placeholder="Describe user's problem in detail..."
                     class="w-full px-4 py-3.5 bg-slate-800 border border-slate-700 rounded-md text-ink placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition-colors duration-200 resize-none">{{ old('notes_executor', $ticket->notes_executor) }}</textarea>
                 <div class="flex items-center justify-between mt-2">
-                    <p class="text-xs text-slate-500">minimum 10 character</p>
+                    <p class="text-xs text-slate-500">minimum 5 character</p>
                     <p class="text-xs text-slate-500"><span id="notesCharCount">0</span> / 500</p>
                 </div>
                 @error('notes_executor')
@@ -287,84 +289,7 @@
                 @enderror
             </div>
 
-            @if ($ticket->status === 'Open')
-                <div class="mt-4">
-                    <label for="duration_type"
-                        class="block text-sm font-medium text-slate-300 mb-2 flex items-center space-x-2">
-                        <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M8 7V3m8 4V3M3 11h18M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        <span>Duration</span>
-                        <span class="text-red-400">*</span>
-                    </label>
-
-
-                    <div class="space-y-3">
-                        <div>
-                            <select id="duration_type" name="duration_type"
-                                class="select2-duration w-full bg-slate-800 border border-slate-700 rounded-[10px] text-ink"
-                                required>
-                                <option value="">Choose Type</option>
-                                <option value="hour" {{ old('duration_type') == 'hour' ? 'selected' : '' }}>Hour
-                                </option>
-                                <option value="day" {{ old('duration_type') == 'day' ? 'selected' : '' }}>Day</option>
-                                <option value="week" {{ old('duration_type') == 'week' ? 'selected' : '' }}>Week
-                                </option>
-                            </select>
-                            @error('duration_type')
-                                <p class="mt-2 text-sm text-red-400 flex items-center space-x-1">
-                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                                        <path fill-rule="evenodd"
-                                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-                                            clip-rule="evenodd" />
-                                    </svg>
-                                    <span>{{ $message }}</span>
-                                </p>
-                            @enderror
-                        </div>
-
-                        <div>
-                            <select id="duration_value_select">
-                                <option value="">Choose duration...</option>
-                            </select>
-                            <div id="duration_hour_wrapper" style="display:none;">
-                                <input type="time" id="duration_hour_time"
-                                    class="w-full bg-slate-800 border border-slate-700 rounded-md text-ink px-3 py-2 text-base"
-                                    step="3600" style="color-scheme: dark;">
-                            </div>
-
-                            <p id="duration-hour-help" class="mt-2 text-xs text-slate-500 hidden">
-                                Select the desired time. The duration is automatically calculated from the current time.
-                            </p>
-
-                            <input type="hidden" id="duration_value" name="duration_value"
-                                value="{{ old('duration_value') }}">
-
-                            @error('duration_value')
-                                <p class="mt-2 text-sm text-red-400 flex items-center space-x-1">
-                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                                        <path fill-rule="evenodd"
-                                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-                                            clip-rule="evenodd" />
-                                    </svg>
-                                    <span>{{ $message }}</span>
-                                </p>
-                            @enderror
-                        </div>
-                    </div>
-
-                    <input type="datetime-local" id="estimation" name="estimation" value="{{ old('estimation') }}"
-                        class="hidden">
-                    <div class="hidden">
-                        <input type="datetime-local" id="estimation_to" name="estimation_to"
-                            value="{{ old('estimation_to') }}">
-                    </div>
-                </div>
-            @else
-                <input type="hidden" name="duration_type" value="{{ $ticket->duration_type }}">
-                <input type="hidden" name="duration_value" value="{{ $ticket->duration_value }}">
-
+            @if ($ticket->status !== 'Open')
                 <div class="mt-4">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
 
@@ -400,6 +325,12 @@
                                 value="{{ $ticket->estimation_to ? $ticket->estimation_to->timezone('Asia/Makassar')->format('Y-m-d H:i') : '-' }}"
                                 class="w-full px-4 py-3.5 bg-slate-800 border border-slate-700 rounded-md cursor-not-allowed opacity-70 focus:outline-none
                                     {{ $ticket->estimation_to && now()->gt($ticket->estimation_to) ?'text-red-400' :'text-ink' }}">
+                            @if ($ticket->sla_due_at && $ticket->estimation_to?->ne($ticket->sla_due_at))
+                                <p class="mt-2 text-xs text-slate-500">
+                                    Extended. Original SLA deadline:
+                                    {{ $ticket->sla_due_at->timezone('Asia/Makassar')->format('Y-m-d H:i') }}
+                                </p>
+                            @endif
                         </div>
 
                     </div>
@@ -419,13 +350,78 @@
                     </label>
                     <select id="statusSelect" name="status"
                         class="select2-status w-full bg-slate-800 border border-slate-700 rounded-[10px] text-ink">
-                        <option value="" disabled selected>Overdue — Choose action...</option>
-                        <option value="Progress">Back to Progress</option>
-                        <option value="Closed">Close this Ticket</option>
+                        <option value="" disabled @selected(!old('status'))>Overdue — Choose action...</option>
+                        <option value="Progress" @selected(old('status') === 'Progress')>Back to Progress</option>
+                        <option value="Closed" @selected(old('status') === 'Closed')>Close this Ticket</option>
                     </select>
+                    @error('status')
+                        <p class="mt-2 text-sm text-red-400">{{ $message }}</p>
+                    @enderror
                 </div>
             @elseif (in_array($ticket->status, ['Progress']))
                 <input type="hidden" name="status" id="ticketStatusInput" value="Closed">
+            @endif
+
+            @if (in_array($ticket->status, ['Open', 'Overdue']))
+                <div class="mt-4" id="duration_block">
+                    <label for="duration_type"
+                        class="block text-sm font-medium text-slate-300 mb-2 flex items-center space-x-2">
+                        <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M8 7V3m8 4V3M3 11h18M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        <span>{{ $ticket->status === 'Overdue' ? 'New Duration' : 'Duration' }}</span>
+                        <span class="text-red-400">*</span>
+                    </label>
+
+
+                    <div class="space-y-3">
+                        <div>
+                            <select id="duration_type" name="duration_type"
+                                class="select2-duration w-full bg-slate-800 border border-slate-700 rounded-[10px] text-ink"
+                                required>
+                                <option value="">Choose Type</option>
+                                <option value="hour" {{ old('duration_type') == 'hour' ? 'selected' : '' }}>Hour
+                                </option>
+                                <option value="day" {{ old('duration_type') == 'day' ? 'selected' : '' }}>Day</option>
+                                <option value="week" {{ old('duration_type') == 'week' ? 'selected' : '' }}>Week
+                                </option>
+                            </select>
+                            @error('duration_type')
+                                <p class="mt-2 text-sm text-red-400 flex items-center space-x-1">
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                                        <path fill-rule="evenodd"
+                                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
+                                            clip-rule="evenodd" />
+                                    </svg>
+                                    <span>{{ $message }}</span>
+                                </p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <select id="duration_value_select" required>
+                                <option value="">Choose duration...</option>
+                            </select>
+                            <p id="duration-deadline" class="mt-2 text-xs text-slate-500"></p>
+
+                            <input type="hidden" id="duration_value" name="duration_value"
+                                value="{{ old('duration_value') }}">
+
+                            @error('duration_value')
+                                <p class="mt-2 text-sm text-red-400 flex items-center space-x-1">
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                                        <path fill-rule="evenodd"
+                                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
+                                            clip-rule="evenodd" />
+                                    </svg>
+                                    <span>{{ $message }}</span>
+                                </p>
+                            @enderror
+                        </div>
+                    </div>
+
+                </div>
             @endif
 
             <div class="mt-4">
@@ -484,17 +480,13 @@
                                 d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
                         </svg>
                         <span>Executor Attachments</span>
-                        @if (in_array($ticket->status, ['Progress', 'Overdue']))
-                            <span class="text-red-400">*</span>
-                            <span class="text-xs text-slate-500">(required before closing ticket)</span>
-                        @endif
                     </label>
 
                   
                     @if ($ticket->executorAttachments->count())
                         <div class="border border-slate-700 rounded-[10px] p-4 bg-slate-800/40 mb-3"
                             id="existing-attachments-for-executor">
-                            <ul class="space-y-2" id="attachment-list">
+                            <ul class="space-y-2" id="executor-attachment-list">
                                 @foreach ($ticket->executorAttachments as $file)
                                     <li class="flex items-center justify-between gap-2"
                                         id="attachment-item-{{ $file->id }}">
@@ -671,7 +663,7 @@
                     dropdownParent: $('#sub_category').parent()
                 });
 
-                @if ($ticket->status === 'Open')
+                @if (in_array($ticket->status, ['Open', 'Overdue']))
                     $('#duration_type').select2({
                         placeholder: 'Choose Type...',
                         width: '100%',
@@ -679,12 +671,6 @@
                         minimumResultsForSearch: Infinity
                     });
 
-                    $('#duration_type').on('change', function() {
-                        const event = new Event('change', {
-                            bubbles: true
-                        });
-                        document.getElementById('duration_type').dispatchEvent(event);
-                    });
                 @endif
 
                 @if ($ticket->status === 'Overdue')
@@ -731,123 +717,52 @@
             @endif
         </script>
 
-        @if ($ticket->status === 'Open')
+        @if (in_array($ticket->status, ['Open', 'Overdue']))
             <script>
-                document.addEventListener('DOMContentLoaded', function() {
-                    const durationType = document.getElementById('duration_type');
-                    const durationValueSelect = document.getElementById('duration_value_select');
-                    const durationHourTime = document.getElementById('duration_hour_time');
-                    const durationHourWrapper = document.getElementById('duration_hour_wrapper');
-                    const durationValueInput = document.getElementById('duration_value');
-                    const estimationInput = document.getElementById('estimation');
-                    const estimationToInput = document.getElementById('estimation_to');
-                    const durationHourHelp = document.getElementById('duration-hour-help');
-
-                    if (!durationType || !durationValueSelect || !durationHourTime ||
-                        !durationValueInput || !estimationInput || !estimationToInput) return;
+                $(function() {
+                    const $type = $('#duration_type');
+                    const $select = $('#duration_value_select');
+                    const $value = $('#duration_value');
+                    const deadlineText = document.getElementById('duration-deadline');
 
                     const ranges = {
-                        hour: {
-                            min: 1,
-                            max: 24,
-                            label: 'Hour'
-                        },
-                        day: {
-                            min: 2,
-                            max: 6,
-                            label: 'Day'
-                        },
-                        week: {
-                            min: 1,
-                            max: 4,
-                            label: 'Week'
-                        }
+                        hour: { min: 1, max: 24, label: 'Hour', hours: 1 },
+                        day: { min: 2, max: 6, label: 'Day', hours: 24 },
+                        week: { min: 1, max: 4, label: 'Week', hours: 168 },
                     };
 
-                    const fmt = (d) =>
-                        `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` +
-                        `T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-
-                    estimationInput.value = fmt(new Date());
-
-                    const buildOpts = () => {
-                        const type = durationType.value;
-                        durationValueSelect.innerHTML = '';
-                        durationValueSelect.appendChild(new Option('Choose duration...', ''));
-                        if (!ranges[type]) return;
-                        for (let i = ranges[type].min; i <= ranges[type].max; i++) {
-                            const opt = new Option(`${i} ${ranges[type].label}`, i);
-                            if (String(i) === String('{{ old('duration_value') }}')) opt.selected = true;
-                            durationValueSelect.appendChild(opt);
-                        }
-                    };
-
-                    const syncVal = () => {
-                        const type = durationType.value;
-                        if (type === 'hour') {
-                            const v = durationHourTime.value;
-                            if (!v) {
-                                durationValueInput.value = '';
-                                return;
-                            }
-                            const start = new Date(estimationInput.value);
-                            const hInput = parseInt(v.split(':')[0], 10);
-                            if (isNaN(start.getTime()) || isNaN(hInput)) {
-                                durationValueInput.value = '';
-                                return;
-                            }
-                            let diff = hInput - start.getHours();
-                            if (diff <= 0) diff += 24;
-                            durationValueInput.value = String(diff);
-                        } else {
-                            durationValueInput.value = durationValueSelect.value || '';
-                        }
-                    };
-                    const calcEnd = () => {
-                        const type = durationType.value;
-                        const val = parseInt(durationValueInput.value || '0', 10);
-                        if (!type || !val || !estimationInput.value) return;
-                        const start = new Date(estimationInput.value);
-                        if (isNaN(start.getTime())) return;
-                        const mins = type === 'hour' ? val * 60 : type === 'day' ? val * 1440 : val * 10080;
-                        estimationToInput.value = fmt(new Date(start.getTime() + mins * 60000));
-                    };
-                    durationHourTime.addEventListener('change', () => {
-                        syncVal();
-                        calcEnd();
-                    });
-                    durationHourTime.addEventListener('input', () => {
-                        syncVal();
-                        calcEnd();
-                    });
-                    durationValueSelect.addEventListener('change', () => {
-                        syncVal();
-                        calcEnd();
-                    });
-
-                    function onDurationTypeChange() {
-                        const type = durationType.value;
-                        const select2Container = document.querySelector('#duration_value_select + .select2');
-                        if (type === 'hour') {
-                            durationValueSelect.style.display = 'none';
-                            if (select2Container) select2Container.style.display = 'none';
-                            durationHourWrapper.style.display = 'block';
-                            durationHourHelp?.style && (durationHourHelp.style.display = 'block');
-                            durationValueSelect.required = false;
-                        } else {
-                            durationValueSelect.style.display = '';
-                            if (select2Container) select2Container.style.display = '';
-                            durationHourWrapper.style.display = 'none';
-                            durationHourHelp?.style && (durationHourHelp.style.display = 'none');
-                            durationValueSelect.required = true;
-                            buildOpts();
-                        }
-                        syncVal();
-                        calcEnd();
+                    function syncValue() {
+                        $value.val($select.val() || '');
+                        const range = ranges[$type.val()];
+                        const amount = parseInt($value.val(), 10);
+                        deadlineText.textContent = range && amount
+                            ? 'Est. deadline: ' + new Date(Date.now() + amount * range.hours * 3600000)
+                                .toLocaleString('en-GB', {
+                                    timeZone: 'Asia/Makassar',
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short'
+                                })
+                            : '';
                     }
-                    $('#duration_type').on('select2:select select2:unselect', onDurationTypeChange);
-                    durationType.addEventListener('change', onDurationTypeChange);
-                    onDurationTypeChange();
+
+                    function buildOptions(selected) {
+                        $select.empty().append(new Option('Choose duration...', ''));
+                        const range = ranges[$type.val()];
+                        for (let i = range?.min; i <= range?.max; i++) {
+                            $select.append(new Option(`${i} ${range.label}`, i, false, String(i) === selected));
+                        }
+                        $select.trigger('change');
+                    }
+
+                    $select.select2({
+                        placeholder: 'Choose duration...',
+                        width: '100%',
+                        dropdownParent: $select.parent(),
+                        minimumResultsForSearch: Infinity
+                    }).on('change', syncValue);
+
+                    $type.on('change', () => buildOptions(''));
+                    buildOptions(String(@json(old('duration_value')) ?? ''));
                 });
             </script>
         @endif
@@ -901,7 +816,7 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
                                     </svg>
                                     <p id="fileName_${id}" class="text-sm font-medium text-slate-400 group-hover:text-blue-400">Click to upload file</p>
-                                    <p class="text-xs text-slate-500 mt-1">JPG, PNG, GIF, PDF, DOC, XLS, ZIP, TXT (Max. 20MB)</p>
+                                    <p class="text-xs text-slate-500 mt-1">JPG, PNG, GIF, PDF, DOC, XLS, ZIP, TXT (Max. 5MB)</p>
                                     <div id="prev_${id}" class="mt-2 text-xs text-slate-400"></div>
                                 </div>
                             </label>
@@ -967,20 +882,33 @@
 
                     function submitWithAttachmentCheck() {
 
-                        btnClose.closest('form').submit();
+                        // reportValidity agar field wajib tetap dicek sebelum submit via JS
+                        const form = btnClose.closest('form');
+                        if (form.reportValidity()) {
+                            btnClose.disabled = true;
+                            form.submit();
+                        }
                     }
 
                     @if ($ticket->status === 'Overdue')
                         const statusSelect = document.getElementById('statusSelect');
                         const btnLabel = document.getElementById('btn-close-label');
 
-                        $('#statusSelect').on('change', function() {
-                            if (this.value === 'Progress') {
+                        // Durasi baru hanya diperlukan saat tiket dikembalikan ke Progress
+                        function syncStatus() {
+                            const extending = statusSelect.value === 'Progress';
+                            const block = document.getElementById('duration_block');
+                            block.style.display = extending ? '' : 'none';
+                            block.querySelectorAll('select, input').forEach(el => el.disabled = !extending);
+
+                            if (extending) {
                                 btnLabel.textContent = 'Back to Progress';
-                            } else if (this.value === 'Closed') {
+                            } else if (statusSelect.value === 'Closed') {
                                 btnLabel.textContent = 'Close this Ticket';
                             }
-                        });
+                        }
+                        $('#statusSelect').on('change', syncStatus);
+                        syncStatus();
 
                         btnClose?.addEventListener('click', function() {
                             if (!statusSelect?.value) {
@@ -1119,7 +1047,7 @@
             document.getElementById(`attachment-item-${fileId}`)?.remove();
             toastr.success(data.message || 'Attachment deleted.');
 
-            const list = document.getElementById('attachment-list');
+            const list = document.getElementById('executor-attachment-list');
             if (list && list.children.length === 0) {
                 document.getElementById('existing-attachments-for-executor')?.classList.add('hidden');
             }

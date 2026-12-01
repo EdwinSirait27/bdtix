@@ -3,14 +3,15 @@
 namespace Tests\Feature;
 
 use App\Helpers\StorageHelper;
+use App\Http\Middleware\EnsureAccountActive;
 use App\Jobs\UploadAttachmentToS3;
 use App\Jobs\UploadAttachmentToS3ForExecutor;
 use App\Models\User;
 use App\Services\VirusScanner;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,7 +31,10 @@ class SecurityHardeningTest extends TestCase
         parent::setUp();
 
         config(['database.connections.mysql' => config('database.connections.sqlite')]);
+        config(['database.connections.hrx' => config('database.connections.sqlite')]);
         DB::purge('mysql');
+        DB::purge('hrx');
+        $this->withoutMiddleware(EnsureAccountActive::class);
         $this->withoutMiddleware(RoleMiddleware::class);
         $this->withoutVite();
     }
@@ -93,6 +97,41 @@ class SecurityHardeningTest extends TestCase
         return $user;
     }
 
+    // Database HRX palsu di SQLite memory, supaya test login tidak pernah menyentuh HRX sungguhan.
+    private function seedUser(string $username, string $password, string $status = 'Active'): void
+    {
+        $hrx = Schema::connection('hrx');
+
+        if (! $hrx->hasTable('users')) {
+            $hrx->create('users', function (Blueprint $t) {
+                $t->string('id')->primary();
+                $t->string('employee_id');
+                $t->string('username');
+                $t->string('password');
+                $t->rememberToken();
+                $t->timestamps();
+            });
+            $hrx->create('employees_tables', function (Blueprint $t) {
+                $t->string('id')->primary();
+                $t->string('status');
+            });
+        }
+
+        DB::connection('hrx')->table('employees_tables')->insert(['id' => "e-{$username}", 'status' => $status]);
+        DB::connection('hrx')->table('users')->insert([
+            'id' => "u-{$username}",
+            'employee_id' => "e-{$username}",
+            'username' => $username,
+            'password' => Hash::make($password),
+        ]);
+    }
+
+    private function attemptLogin(string $username, string $password, string $ip = '10.0.0.1')
+    {
+        return $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->post('/login', ['username' => $username, 'password' => $password]);
+    }
+
     public function test_login_rejects_array_input_instead_of_crashing(): void
     {
         $this->post('/login', ['username' => ['a', 'b'], 'password' => 'x'])
@@ -102,72 +141,86 @@ class SecurityHardeningTest extends TestCase
 
     public function test_login_blocks_password_equal_to_username_in_any_case(): void
     {
-        Auth::shouldReceive('attempt')->never();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->seedUser('budi', 'budi');
 
-        foreach ([['budi', 'budi'], ['Budi', 'budi'], ['budi', 'BUDI ']] as [$username, $password]) {
-            $this->post('/login', ['username' => $username, 'password' => $password])
+        // Akun yang ada dan yang tidak ada mendapat jawaban yang sama
+        foreach ([['budi', 'budi'], ['Budi', 'budi'], ['budi', 'BUDI '], ['hantu', 'hantu']] as [$username, $password]) {
+            $this->attemptLogin($username, $password)
                 ->assertRedirect()
-                ->assertSessionHas('error', fn ($m) => str_contains($m, 'Silakan ganti password terlebih dahulu'));
+                ->assertSessionHas('warning', fn ($m) => str_contains($m, 'Silakan ganti password di HRX'));
+            $this->assertGuest();
         }
     }
 
     public function test_password_equal_to_username_counts_toward_the_rate_limit(): void
     {
-        Auth::shouldReceive('attempt')->never();
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->seedUser('budi', 'budi');
 
         for ($i = 0; $i < 6; $i++) {
-            $response = $this->post('/login', ['username' => 'budi', 'password' => 'budi']);
+            $response = $this->attemptLogin('budi', 'budi');
         }
 
         $response->assertSessionHas('error', fn ($m) => str_contains($m, 'Too many failed attempts'));
     }
 
-    public function test_different_password_still_reaches_authentication(): void
+    public function test_wrong_password_and_unknown_user_get_the_same_answer(): void
     {
-        Auth::shouldReceive('attempt')->once()->andReturn(false);
-        Auth::shouldReceive('userResolver')->andReturn(fn () => null);
+        $this->seedUser('budi', 'rahasia-lain');
 
-        $this->post('/login', ['username' => 'budi', 'password' => 'rahasia123'])
-            ->assertSessionHas('error', 'Wrong username or password');
+        $this->attemptLogin('budi', 'rahasia123')->assertSessionHas('error', 'Wrong username or password');
+        $this->attemptLogin('hantu', 'rahasia123')->assertSessionHas('error', 'Wrong username or password');
+    }
+
+    public function test_inactive_account_cannot_login(): void
+    {
+        $this->seedUser('mantan', 'rahasia123', 'Resign');
+
+        $this->attemptLogin('mantan', 'rahasia123')->assertSessionHas('error', 'Account is inactive');
+        $this->assertGuest();
     }
 
     public function test_login_route_throttles_requests_per_minute(): void
     {
-        Auth::shouldReceive('attempt')->andReturn(false);
-        Auth::shouldReceive('userResolver')->andReturn(fn () => null);
+        $this->seedUser('budi', 'rahasia123');
 
-        for ($i = 0; $i < 15; $i++) {
-            $this->post('/login', ['username' => "user{$i}", 'password' => 'rahasia123'])->assertRedirect();
+        for ($i = 0; $i < 60; $i++) {
+            $this->attemptLogin("user{$i}", 'salah')->assertSessionHas('error', 'Wrong username or password');
         }
 
-        $this->postJson('/login', ['username' => 'user99', 'password' => 'rahasia123'])->assertStatus(429);
+        $this->attemptLogin('user99', 'salah')
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Too many login attempts'));
     }
 
-    public function test_login_locks_the_username_from_a_rotating_ip(): void
+    public function test_login_slows_down_guesses_from_rotating_ips(): void
     {
-        Auth::shouldReceive('attempt')->times(20)->andReturn(false);
-        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->seedUser('victim', 'rahasia123');
+        $processed = 0;
 
         for ($i = 0; $i < 25; $i++) {
-            $response = $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$i}"])
-                ->post('/login', ['username' => 'Victim', 'password' => "guess{$i}"]);
+            $this->attemptLogin('Victim', "guess{$i}", "10.0.1.{$i}");
+            $processed += session('error') === 'Wrong username or password' ? 1 : 0;
         }
 
-        $response->assertSessionHas('error', fn ($m) => str_contains($m, 'Too many failed attempts'));
+        $this->assertSame(11, $processed);
+
+        // Tidak dikunci lama: pemilik akun bisa mencoba lagi setelah jeda singkat
+        $this->travel(31)->seconds();
+        $this->attemptLogin('victim', 'masih-salah', '10.0.2.1')
+            ->assertSessionHas('error', 'Wrong username or password');
     }
 
     public function test_login_locks_an_ip_trying_many_usernames(): void
     {
-        Auth::shouldReceive('attempt')->times(50)->andReturn(false);
+        $this->seedUser('budi', 'rahasia123');
         $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $processed = 0;
 
-        for ($i = 0; $i < 55; $i++) {
-            $response = $this->post('/login', ['username' => "user{$i}", 'password' => 'Password1']);
+        for ($i = 0; $i < 105; $i++) {
+            $this->attemptLogin("user{$i}", 'Password1');
+            $processed += session('error') === 'Wrong username or password' ? 1 : 0;
         }
 
-        $response->assertSessionHas('error', fn ($m) => str_contains($m, 'Too many failed attempts'));
+        $this->assertSame(100, $processed);
     }
 
     public function test_language_switch_rejects_unknown_locale_and_external_referer(): void

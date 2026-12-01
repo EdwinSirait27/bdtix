@@ -222,6 +222,16 @@
     <h1 class="heading">{{ __('auth.welcome') }}</h1>
     <p class="subheading">{{ __('auth.login_desc') }}</p>
 
+    @if (session('warning'))
+        <div role="alert" style="margin-bottom:1.5rem;padding:1rem;border:1px solid var(--color-rule);border-radius:var(--radius-card);color:var(--color-ink);font-size:.875rem;line-height:1.5">
+            {{ session('warning') }}
+            @if (str_starts_with((string) config('services.hrx.url'), 'http'))
+                <a href="{{ config('services.hrx.url') }}" target="_blank" rel="noopener"
+                    style="display:block;margin-top:.5rem;font-weight:500;color:inherit;text-decoration:underline">Buka HRX</a>
+            @endif
+        </div>
+    @endif
+
     <form method="POST" action="{{ route('login.post') }}">
         @csrf
 
@@ -230,7 +240,7 @@
             <svg class="field-icon" viewBox="0 0 24 24" stroke-width="1.75">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
             </svg>
-            <input class="input" type="text" id="username" name="username" required placeholder="NIP atau username">
+            <input class="input" type="text" id="username" name="username" value="{{ old('username') }}" required placeholder="NIP atau username">
         </div>
 
         <label class="label" for="password">Password</label>

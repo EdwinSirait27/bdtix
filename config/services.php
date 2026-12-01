@@ -52,6 +52,11 @@ return [
         'timeout' => env('CLAMAV_TIMEOUT', 30),
     ],
 
+    // HRX: tempat user mengganti password
+    'hrx' => [
+        'url' => env('HRX_URL'),
+    ],
+
     'whatsapp' => [
         'enabled' => env('WHATSAPP_ENABLED', false),
         'endpoint' => env('WHATSAPP_ENDPOINT', 'http://127.0.0.1:3000/send-message'),

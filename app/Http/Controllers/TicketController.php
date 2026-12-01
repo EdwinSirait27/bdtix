@@ -1074,6 +1074,7 @@ class TicketController extends Controller
             ->where('user_id', $user->id)
             ->select([
                 'id',
+                'ticket_number',
                 'queue_number',
                 'title',
                 'store_id',
@@ -1099,6 +1100,7 @@ class TicketController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('queue_number', 'like', "%{$search}%")
+                    ->orWhere('ticket_number', 'like', "%{$search}%")
                     ->orWhere('title', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%")
                     ->orWhere('category', 'like', "%{$search}%")
@@ -1140,6 +1142,8 @@ class TicketController extends Controller
         //     $query->whereDate('created_at', Carbon::today());
         // }
         return DataTables::eloquent($query)
+            // Pencarian sudah ditangani di atas; filter otomatis akan di-AND dan membuang hasil
+            ->filter(fn() => null)
             ->addIndexColumn()
 
             ->addColumn('employee_name', function ($ticket) {
@@ -1260,6 +1264,7 @@ class TicketController extends Controller
 
 
 
+            ->addColumn('response_overdue', fn($t) => $t->is_response_overdue)
             ->editColumn('created_at', function ($ticket) {
                 return optional($ticket->created_at)
                     ->timezone('Asia/Makassar')
@@ -1301,15 +1306,7 @@ class TicketController extends Controller
             'executorAttachments',
         ])
             ->where('user_id', $userId)
-            ->get()
-            ->first(function ($ticket) use ($hash) {
-                $hashedId = substr(
-                    hash('sha256', $ticket->id . config('app.key')),
-                    0,
-                    8
-                );
-                return hash_equals($hashedId, $hash);
-            });
+            ->whereHash($hash)->first();
 
         if (! $ticket) {
             abort(404, 'Ticket not found');
@@ -1356,14 +1353,7 @@ class TicketController extends Controller
         $query->where('user_id', $user->id);
     }
 
-    $ticket = $query->get()->first(function ($ticket) use ($hash) {
-        $hashedId = substr(
-            hash('sha256', $ticket->id . config('app.key')),
-            0,
-            8
-        );
-        return hash_equals($hashedId, $hash);
-    });
+    $ticket = $query->whereHash($hash)->first();
 
     if (!$ticket) {
         Log::warning('Review ticket access failed - ticket not found', [
@@ -1397,15 +1387,7 @@ class TicketController extends Controller
         ]);
 
         $ticket = Tickets::where('user_id', $user->id)
-            ->get()
-            ->first(function ($ticket) use ($hash) {
-                $hashedId = substr(
-                    hash('sha256', $ticket->id . config('app.key')),
-                    0,
-                    8
-                );
-                return hash_equals($hashedId, $hash);
-            });
+            ->whereHash($hash)->first();
 
         if (!$ticket) {
             Log::warning('Review submit failed - ticket not found', [
@@ -1469,10 +1451,7 @@ class TicketController extends Controller
     private function findTicketByHash(string $hash): Tickets
     {
         $ticket = Tickets::with('user.employee', 'attachments','executorAttachments')
-            ->whereRaw(
-                "SUBSTRING(SHA2(CONCAT(id, ?), 256), 1, 8) = ?",
-                [config('app.key'), $hash]
-            )
+            ->whereHash($hash)
             ->first();
 
         abort_if(!$ticket, 404, 'Ticket not found');
@@ -1525,14 +1504,15 @@ public function editmyticket(string $hash)
         ]);
 
         DB::transaction(function () use ($validated, $ticket) {
-
+            // Kunci baris: tiket bisa saja baru diambil executor setelah dibaca di atas
+            $current = Tickets::whereKey($ticket->id)->lockForUpdate()->first();
+            abort_if($current?->status !== 'Open', 403, 'Ticket cannot be edited');
 
             $ticket->update([
                 'title'        => $validated['title'],
                 'category'        => $validated['category'],
                 'sub_category'        => $validated['sub_category'],
                 'description' => $validated['description'],
-                'status'          => 'Open',
             ]);
 
             Log::info('TICKET_UPDATED', [
@@ -1847,7 +1827,7 @@ public function store(Request $request)
     }
 
     $attempts    = 0;
-    $maxAttempts = 3;
+    $maxAttempts = 5;
     $queueDate   = now()->toDateString();
 
     while ($attempts < $maxAttempts) {
@@ -1855,12 +1835,16 @@ public function store(Request $request)
         DB::beginTransaction();
 
         try {
+            // Diambil paling awal: kuncinya membuat pembuatan tiket bergiliran
+            $ticketNumber = Tickets::nextTicketNumber();
+
             $lastQueue   = Tickets::where('queue_date', $queueDate)->lockForUpdate()->max('queue_number');
             $queueNumber = ($lastQueue ?? 0) + 1;
             $user        = Auth::user();
 
             $ticket = Tickets::create([
                 'id'           => (string) Str::uuid(),
+                'ticket_number' => $ticketNumber,
                 'request_uuid' => $validated['request_uuid'],
                 'user_id'      => $user->id,
                 'queue_number' => $queueNumber,
@@ -1978,7 +1962,17 @@ public function store(Request $request)
                 ->with('success', 'Ticket has been successfully submitted and is being processed.');
 
         } catch (QueryException $e) {
+            $notCommitted = DB::transactionLevel() > 0;
             DB::rollBack();
+
+            // Deadlock / lock timeout saat berebut nomor antrean: aman diulang karena belum commit
+            $isLockConflict = in_array($e->errorInfo[1] ?? null, [1213, 1205], true);
+            if ($isLockConflict && $notCommitted && $attempts < $maxAttempts) {
+                Log::warning('TICKET_STORE_LOCK_CONFLICT', ['user_id' => $user->id, 'attempt' => $attempts]);
+                usleep(random_int(10000, 50000) * $attempts);
+                continue;
+            }
+
             $isDuplicate = ($e->errorInfo[1] ?? null) === 1062;
 
             if ($isDuplicate) {
@@ -1991,7 +1985,7 @@ public function store(Request $request)
                         'queue_number' => $queueNumber ?? null,
                         'attempt'      => $attempts,
                     ]);
-                    usleep(20000 * $attempts);
+                    usleep(random_int(10000, 50000) * $attempts);
                     continue;
                 }
 

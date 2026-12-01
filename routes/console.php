@@ -2,8 +2,6 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
-use App\Models\Tickets;
-use App\Jobs\SendOpenTicketWhatsapp;
 
 use Illuminate\Support\Facades\Schedule;
 Artisan::command('inspire', function () {
@@ -19,11 +17,10 @@ Schedule::command('tickets:send-overdue-reminder')
     ->dailyAt('15:23')
     ->withoutOverlapping();
 
-    Schedule::call(function () {
-    Tickets::where('status', 'Open')->each(function ($ticket) {
-        SendOpenTicketWhatsapp::dispatch($ticket->id);
-    });
-})->everyTenMinutes();
+// Pengingat tiket Open: satu pesan per tiket, sekali sehari (waktu Makassar)
+Schedule::command('ticket:dispatch-open-reminder')
+    ->dailyAt('09:00')
+    ->withoutOverlapping();
 
 Artisan::command('clamav:check', function (\App\Services\VirusScanner $scanner) {
     // String uji EICAR (tidak berbahaya) dipecah agar antivirus tidak menandai file ini.

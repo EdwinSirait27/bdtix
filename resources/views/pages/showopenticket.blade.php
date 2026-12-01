@@ -13,6 +13,7 @@
                         Title : {{ $ticket->title ?? '-' }}
                     </h2>
                     <p class="text-sm text-slate-400 mt-1">
+                        <span class="font-medium">{{ $ticket->ticket_number ?? '-' }}</span> •
                         Ticket Queue Number {{ $ticket->queue_number ?? '-' }} • Created
                         {{-- FIX 1: created_at bisa null --}}
                         {{ $ticket->created_at?->format('d F Y H:i') ?? '-' }}
@@ -22,6 +23,7 @@
                     <span class="inline-flex items-center px-4 py-1.5 rounded-full text-sm font-medium">
                         Status : {{ strtoupper(str_replace('_', ' ', $ticket->status ?? '-')) }}
                     </span>
+                    <x-response-overdue-badge :ticket="$ticket" />
                 </div>
             </div>
         </div>

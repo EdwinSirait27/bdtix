@@ -61,6 +61,7 @@ class ResolveTicketController extends Controller
             ->whereIn('status', ['Closed', 'Overdue'])
             ->select([
                 'id',
+                'ticket_number',
                 'queue_number',
                 'title',
                 'user_id',
@@ -81,6 +82,7 @@ class ResolveTicketController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('queue_number', 'like', "%{$search}%")
+                    ->orWhere('ticket_number', 'like', "%{$search}%")
                     ->orWhere('title', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%")
                     ->orWhere('category', 'like', "%{$search}%")
@@ -107,6 +109,8 @@ class ResolveTicketController extends Controller
         }
 
         return DataTables::eloquent($query)
+            // Pencarian sudah ditangani di atas; filter otomatis akan di-AND dan membuang hasil
+            ->filter(fn() => null)
             ->addColumn('employee_name', function ($ticket) {
                 return optional($ticket->user?->employee)->employee_name ?? '-';
             })

@@ -43,15 +43,15 @@ class SendOpenTicketWhatsapp implements ShouldQueue
         $createdAt   = optional($ticket->created_at)
             ->timezone('Asia/Makassar')
             ->format('d-m-Y H:i');
-        $hoursOpen   = (int) now('Asia/Makassar')
-            ->diffInHours($ticket->created_at->timezone('Asia/Makassar'));
+        $hoursOpen   = (int) $ticket->created_at->diffInHours(now());
         $priorities  = $ticket->priority ?? '-';
         $message = implode("\n", [
             "BD OPEN TICKET REMINDER",
+            "Ticket No: {$ticket->ticket_number}",
             "Queue: {$ticket->queue_number}",
             "Date Created: {$createdAt}",
             "Hours Open: {$hoursOpen} jam",
-            "User: {$employee->employee_name}",
+            'User: ' . ($employee?->employee_name ?? '-'),
             "Location: {$store}",
             "Phone Number: {$phoneNumber}",
             "Title: {$ticket->title}",
@@ -67,7 +67,7 @@ class SendOpenTicketWhatsapp implements ShouldQueue
                 'group_id' => '120363424946872780@g.us',
                 'text'     => $message,
             ]
-        );
+        )->throw();
         Log::info('WA_OPEN_JOB_SENT', [
             'ticket_id'  => $ticket->id,
             'hours_open' => $hoursOpen,

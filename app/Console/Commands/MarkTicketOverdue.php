@@ -13,5 +13,8 @@ class MarkTicketOverdue extends Command
     {
         $count = $service->markOverdue();
         $this->info("{$count} ticket(s) marked as overdue");
+
+        $responseCount = $service->markResponseOverdue();
+        $this->info("{$responseCount} open ticket(s) marked as response overdue");
     }
 }

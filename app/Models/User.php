@@ -34,6 +34,26 @@ class User extends Authenticatable
     {
          return $this->belongsTo(Employee::class, 'employee_id');
     }
+    public const ACTIVE_STATUSES = ['Active', 'Pending', 'Mutation'];
+    public const ACCESS_ROLES    = ['human', 'admin', 'executor'];
+
+    // Alasan akun tidak boleh masuk, atau null bila boleh. Dipakai saat login dan di setiap request.
+    public function accessDeniedReason(): ?string
+    {
+        $employee = $this->employee;
+
+        if ($this->deleted_at || ! $employee || $employee->deleted_at
+            || ! in_array($employee->status, self::ACTIVE_STATUSES, true)) {
+            return 'Account is inactive';
+        }
+
+        if (! $this->hasAnyRole(self::ACCESS_ROLES)) {
+            return 'Account has no access role. Please contact Edwin Sirait.';
+        }
+
+        return null;
+    }
+
     public function findForAuth($username)
     {
         return $this->where('username', $username)->first();

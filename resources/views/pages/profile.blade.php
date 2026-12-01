@@ -193,13 +193,13 @@
             </div>
         </div>
 
-        @if (count($user->all_roles_bdtix ?? []) > 1)
+        @if ($switchableRoles->count() > 1)
             <form method="POST" action="{{ route('profile.update-active-role') }}">
                 @csrf
                 <label for="active_role_bdtix" class="text-sm text-ink">Select Active Role</label>
                 <select name="role" id="active_role_bdtix"
                     class="mt-1 block w-full rounded-md bg-slate-800 text-ink p-2 border border-slate-700">
-                    @foreach ($user->all_roles_bdtix ?? [] as $role)
+                    @foreach ($switchableRoles as $role)
                         <option value="{{ $role }}" {{ $user->active_role_bdtix == $role ? 'selected' : '' }}>
                             {{ ucfirst($role) }}
                         </option>

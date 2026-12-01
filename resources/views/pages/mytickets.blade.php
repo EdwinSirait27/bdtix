@@ -463,7 +463,7 @@
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 md:gap-3">
                         {{-- Search Input --}}
                         <div class="relative flex-1">
-                            <input type="text" id="table-search" placeholder="Search tickes..."
+                            <input type="text" id="table-search" placeholder="Search ticket no. or title"
                                 class="w-full pl-10 pr-4 py-2 border border-slate-600 rounded-md bg-slate-950 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent placeholder-slate-400">
                             <svg class="absolute left-3 top-2.5 w-5 h-5 text-slate-400" fill="none" stroke="currentColor"
                                 viewBox="0 0 24 24">
@@ -499,6 +499,7 @@
                                 <thead class="bg-slate-900">
                                     <tr>
                                         <th class="text-center">Queue</th>
+                                        <th class="text-center">Ticket No.</th>
                                         <th class="text-center">Title</th>
                                         <th class="text-center">Categories</th>
                                         <th class="text-center">Scat</th>
@@ -567,7 +568,16 @@
                             data: 'queue_number',
                             name: 'queue_number',
                             width: '10%'
-                        },
+                        }, {
+                                data: 'ticket_number',
+                                responsivePriority: 2,
+                                name: 'ticket_number',
+                                width: '10%',
+                                className: 'text-center',
+                                render: function(data) {
+                                    return data ? `<span style="white-space:nowrap">${data}</span>` : '-';
+                                }
+                            },
 
                         {
                             data: 'title',
@@ -586,8 +596,12 @@
                         },
                         {
                             data: 'status',
+                            responsivePriority: 3,
                             name: 'status',
-                            width: '15%'
+                            width: '15%',
+                            render: function(data, type, row) {
+                                return (data || '-') + (row.response_overdue ? ' <span class="inline-flex mt-1 px-3 py-1 rounded-full text-xs font-semibold bg-red-500 text-black">Response Overdue</span>' : '');
+                            }
                         },
                         // { data: 'executor', name: 'employees_tables.employee_name', width: '15%' },
                         {
@@ -626,6 +640,7 @@
 
                         {
                             data: 'action',
+                            responsivePriority: 1,
                             name: 'action',
                             orderable: false,
                             searchable: false,
@@ -698,6 +713,7 @@
                                     <div class="user-card-avatar">${initials}</div>
                                     <div class="user-card-title">
                                         <div class="user-card-name">${ticket.title || 'N/A'}</div>
+                                        <div class="user-card-username">Ticket No : ${ticket.ticket_number || '-'}</div>
                                         <div class="user-card-username">Queue : ${ticket.queue_number}</div>
                                         <div class="user-card-username">Date : ${ticket.created_at}</div>
                                     </div>
@@ -751,7 +767,7 @@
                                                 <span class="inline-flex items-center gap-2 px-3 py-1 text-xs font-medium text-ink rounded ${cls}">
                                                     <span class="w-2 h-2 rounded-full bg-white"></span>
                                                     ${status}
-                                                </span>
+                                                </span> ${ticket.response_overdue ? '<span class="inline-flex mt-1 px-3 py-1 rounded-full text-xs font-medium bg-red-500 text-black">Response Overdue</span>' : ''}
                                             `;
         })()}
     </div>

@@ -1,116 +1,60 @@
 <?php
-
 namespace App\Services;
 
 use App\Models\Tickets;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use App\Jobs\SendOverdueTicketWhatsapp;
+use App\Jobs\SendResponseOverdueWhatsapp;
 
-// class TicketOverdueService
-// {
-//     public function markOverdue(): int
-//     {
-//         $now = Carbon::now();
-//         $count = 0;
-//         Tickets::whereIn('status', ['Open', 'Progress'])
-//             ->whereNotNull('priority')
-//             ->chunk(100, function ($tickets) use ($now, &$count) {
-//                 foreach ($tickets as $ticket) {
-//                     $baseTime = $ticket->estimation_to
-//                         ? $ticket->estimation_to
-//                         : $ticket->created_at;
-
-//                     switch ($ticket->priority) {
-
-
-
-//                         case 'Low':
-//                             $dueTime = $baseTime->copy()->addMinutes(2);
-//                             break;
-//                         case 'Medium':
-//                             $dueTime = $baseTime->addMinutes(2);
-//                             break;
-//                         case 'High':
-//                             $dueTime = $baseTime->addMinutes(2);
-//                             break;
-
-
-//                         default:
-//                             continue 2;
-//                     }
-
-//                     // 3️⃣ Tandai overdue
-//                     if ($now->greaterThan($dueTime)) {
-//                         $oldStatus = $ticket->status;
-
-//                         $ticket->update([
-//                             'status' => 'Overdue',
-//                         ]);
-
-//                         SendOverdueTicketWhatsapp::dispatch($ticket->id)
-//                             ->onQueue('whatsappoverdue');
-
-//                         Log::info('TICKET_MARKED_OVERDUE', [
-//                             'ticket_id'     => $ticket->id,
-//                             'priority'      => $ticket->priority,
-//                             'old_status'    => $oldStatus,
-//                             'base_time'     => $baseTime->toDateTimeString(),
-//                             'due_time'      => $dueTime->toDateTimeString(),
-//                             'now'           => $now->toDateTimeString(),
-//                             'estimation_to' => optional($ticket->estimation_to)->toDateTimeString(),
-//                         ]);
-//                         $count++;
-//                     }
-//                 }
-//             });
-//         return $count;
-//     }
-// }
 class TicketOverdueService
 {
 
-    public function markOverdue(): int
-{
-    $now = Carbon::now();
-    $count = 0;
+    // Tiket Open yang lewat batas respons: status tetap Open, ditandai dan dikirim WA satu kali.
+    public function markResponseOverdue(): int
+    {
+        $count = 0;
 
-    Tickets::whereIn('status', ['Open', 'Progress'])
-        ->whereNotNull('priority')
-        ->chunk(100, function ($tickets) use ($now, &$count) {
+        Tickets::responseOverdue()
+            ->whereNull('response_overdue_at')
+            ->chunkById(100, function ($tickets) use (&$count) {
+                foreach ($tickets as $ticket) {
+                    // Update bersyarat: aman bila tiket diambil atau scheduler tumpang tindih
+                    $marked = Tickets::responseOverdue()
+                        ->whereKey($ticket->id)
+                        ->whereNull('response_overdue_at')
+                        ->update(['response_overdue_at' => now()]);
 
-            foreach ($tickets as $ticket) {
-
-                // 1️⃣ Tentukan base time
-                $baseTime = $ticket->estimation_to
-                    ? $ticket->estimation_to
-                    : $ticket->created_at;
-
-                // 2️⃣ Tentukan due time
-                switch ($ticket->priority) {
-                 
-                    case 'Low':
-    $dueTime = $baseTime->copy()->addMinutes(2);
-    break;
-case 'Medium':
-                        $dueTime = $baseTime->addMinutes(2);
-                        break;
-                    case 'High':
-                        $dueTime = $baseTime->addMinutes(2);
-                        break;
-    
-
-                    default:
-                        continue 2;
+                    if ($marked) {
+                        SendResponseOverdueWhatsapp::dispatch($ticket->id);
+                        Log::info('TICKET_RESPONSE_OVERDUE', ['ticket_id' => $ticket->id]);
+                        $count++;
+                    }
                 }
+            });
 
-                // 3️⃣ Tandai overdue
-                if ($now->greaterThan($dueTime)) {
-                    $oldStatus = $ticket->status;
+        return $count;
+    }
 
-                    $ticket->update([
-                        'status' => 'Overdue',
-                    ]);
+    // Tiket Progress yang lewat estimation_to, tanpa toleransi (sama dengan perhitungan SLA).
+    public function markOverdue(): int
+    {
+        $now   = Carbon::now();
+        $count = 0;
+
+        Tickets::where('status', 'Progress')
+            ->where('estimation_to', '<', $now)
+            ->chunkById(100, function ($tickets) use ($now, &$count) {
+                foreach ($tickets as $ticket) {
+                    // Update bersyarat: lewati bila tiket baru ditutup atau diperpanjang sejak dibaca
+                    $marked = Tickets::whereKey($ticket->id)
+                        ->where('status', 'Progress')
+                        ->where('estimation_to', $ticket->estimation_to)
+                        ->update(['status' => 'Overdue']);
+
+                    if (!$marked) {
+                        continue;
+                    }
 
                     SendOverdueTicketWhatsapp::dispatch($ticket->id)
                         ->onQueue('whatsappoverdue');
@@ -118,20 +62,14 @@ case 'Medium':
                     Log::info('TICKET_MARKED_OVERDUE', [
                         'ticket_id'     => $ticket->id,
                         'priority'      => $ticket->priority,
-                        'old_status'    => $oldStatus,
-                        'base_time'     => $baseTime->toDateTimeString(),
-                        'due_time'      => $dueTime->toDateTimeString(),
                         'now'           => $now->toDateTimeString(),
-                        'estimation_to' => optional($ticket->estimation_to)->toDateTimeString(),
+                        'estimation_to' => $ticket->estimation_to->toDateTimeString(),
                     ]);
 
                     $count++;
                 }
-            }
-        });
+            });
 
-    return $count;
+        return $count;
+    }
 }
-
-}
-

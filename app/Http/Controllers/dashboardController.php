@@ -26,6 +26,7 @@ class dashboardController extends Controller
         $highprior        = Tickets::where('priority', 'High')->count();
         $onprogressticket = Tickets::where('status', 'Progress')->count();
         $opentickets      = Tickets::where('status', 'Open')->count();
+        $responseoverdue  = Tickets::responseOverdue()->count();
         $closedtickets    = Tickets::where('status', 'Closed')->count();
         $closedticket     = Tickets::whereNotNull('finished')->count();
         $overdueticket    = Tickets::where('status', 'Overdue')->count();
@@ -35,28 +36,13 @@ class dashboardController extends Controller
             ->where('executor_id', $user->id)
             ->count();
 
-        $executorId = $user->id;
-
-    //     $totalSlaTickets = Tickets::whereNotNull('estimation')
-    // ->whereNotNull('estimation_to')
-    // ->whereNotNull('finished')
-    // ->count();
-
-    //     $slaCompliantTickets = Tickets::whereNotNull('estimation')
-    // ->whereNotNull('estimation_to')
-    // ->whereNotNull('finished')
-    // ->whereColumn('finished', '<=', 'estimation_to')
-    // ->count();
-
-    //     $slaCompliance = $totalSlaTickets > 0
-    // ? round(($slaCompliantTickets / $totalSlaTickets) * 100, 2)
-    // : 0;
-
         $alltickethuman        = Tickets::where('user_id', $user->id)->count();
         $overduetickethuman    = Tickets::where('user_id', $user->id)->where('status', 'Overdue')->count();
         $todaystickethuman     = Tickets::where('user_id', $user->id)->whereDate('created_at', Carbon::today())->count();
         $onprogresstickethuman = Tickets::where('user_id', $user->id)->where('status', 'Progress')->count();
         $closedtickethuman     = Tickets::where('user_id', $user->id)->where('status', 'Closed')->count();
+        $this->sanitizeDashboardFilters();
+
         $month    = request('month');
         $quarter  = request('quarter');
         $year     = request('year');
@@ -75,7 +61,8 @@ class dashboardController extends Controller
                 ->whereMonth('created_at', substr($month, 5, 2));
         }
 
-        if ($quarter && $year) {
+        if ($quarter) {
+            $year ??= now()->year;
             $qMonths = [
                 'Q1' => [1, 2, 3],
                 'Q2' => [4, 5, 6],
@@ -101,6 +88,18 @@ class dashboardController extends Controller
         if ($category) {
             $ticketBase->where('category', $category);
         }
+
+        // SLA seluruh tim BD: tiket selesai + tiket yang sudah lewat tenggat awal walau belum ditutup.
+        $sla = (clone $ticketBase)
+            ->whereNotNull('sla_due_at')
+            ->where(fn($q) => $q->whereNotNull('finished')->orWhere('sla_due_at', '<', now()))
+            ->selectRaw('COUNT(*) as total, SUM(CASE WHEN finished <= sla_due_at THEN 1 ELSE 0 END) as compliant')
+            ->toBase()
+            ->first();
+
+        $slaTotal      = (int) $sla->total;
+        $slaCompliant  = (int) $sla->compliant;
+        $slaCompliance = $slaTotal > 0 ? round($slaCompliant / $slaTotal * 100, 2) : null;
 
         $executorIds = DB::connection('mysql')
             ->table('model_has_roles')
@@ -140,29 +139,9 @@ class dashboardController extends Controller
             ->groupBy('executor_id', 'priority')
             ->get()
             ->groupBy('executor_id');
-            $totalSlaTickets = (clone $ticketBase)
-    ->whereNotNull('estimation')
-    ->whereNotNull('estimation_to')
-    ->whereNotNull('finished')
-    ->count();
 
-$slaCompliantTickets = (clone $ticketBase)
-    ->whereNotNull('estimation')
-    ->whereNotNull('estimation_to')
-    ->whereNotNull('finished')
-    ->whereColumn('finished', '<=', 'estimation_to')
-    ->count();
-
-$slaCompliance = $totalSlaTickets > 0
-    ? round(($slaCompliantTickets / $totalSlaTickets) * 100, 2)
-    : 0;
-
-        // Priority Order: Low → Medium → High
-        $order      = ['Low', 'Medium', 'High'];
-        $priorities = Tickets::distinct()
-            ->pluck('priority')
-            ->sort(fn($a, $b) => array_search($a, $order) <=> array_search($b, $order))
-            ->values();
+        // Urutan tetap dan tanpa null, supaya data grafik selalu cocok dengan labelnya
+        $priorities = collect(['Low', 'Medium', 'High']);
 
         // Executor Stats (Response & Resolution per Priority)
         $executorStats = $executors->map(function ($user) use ($avgResponseRaw, $avgResolutionRaw, $priorities) {
@@ -171,14 +150,14 @@ $slaCompliance = $totalSlaTickets > 0
 
             $responseByPriority = collect($priorities)->mapWithKeys(fn($p) => [
                 $p => [
-                    'avg'   => round($responseRows[$p]->avg_minutes  ?? 0, 1),
+                    'avg'   => isset($responseRows[$p]) ? round($responseRows[$p]->avg_minutes, 1) : null,
                     'total' => $responseRows[$p]->total_ticket        ?? 0,
                 ],
             ]);
 
             $resolutionByPriority = collect($priorities)->mapWithKeys(fn($p) => [
                 $p => [
-                    'avg'   => round($resolutionRows[$p]->avg_minutes ?? 0, 1),
+                    'avg'   => isset($resolutionRows[$p]) ? round($resolutionRows[$p]->avg_minutes, 1) : null,
                     'total' => $resolutionRows[$p]->total_ticket       ?? 0,
                 ],
             ]);
@@ -205,10 +184,13 @@ $slaCompliance = $totalSlaTickets > 0
             'finishedtickettoyou',
             'onprogressticket',
             'opentickets',
+            'responseoverdue',
             'closedtickets',
             'closedticket',
             'overdueticket',
             'slaCompliance',
+            'slaTotal',
+            'slaCompliant',
             'alltickethuman',
             'overduetickethuman',
             'todaystickethuman',
@@ -222,6 +204,25 @@ $slaCompliance = $totalSlaTickets > 0
     }
 
 
+    // Buang nilai filter yang tidak valid dari URL agar tidak menjadi error 500
+    private function sanitizeDashboardFilters(): void
+    {
+        $valid = [
+            'month'    => fn($v) => Carbon::hasFormat($v, 'Y-m'),
+            'quarter'  => fn($v) => in_array($v, ['Q1', 'Q2', 'Q3', 'Q4'], true),
+            'year'     => fn($v) => preg_match('/^20\d{2}$/', $v) === 1,
+            'from'     => fn($v) => Carbon::canBeCreatedFromFormat($v, 'Y-m-d'),
+            'to'       => fn($v) => Carbon::canBeCreatedFromFormat($v, 'Y-m-d'),
+            'category' => fn($v) => true,
+        ];
+
+        foreach ($valid as $key => $isValid) {
+            $value = request($key);
+
+            request()->merge([$key => is_string($value) && $value !== '' && $isValid($value) ? $value : null]);
+        }
+    }
+
     public function aboutUs()
     {
         return view('pages.about');
@@ -234,6 +235,7 @@ $slaCompliance = $totalSlaTickets > 0
             ->select([
                 'ticket_tables.id',
                 'ticket_tables.user_id',
+                'ticket_tables.ticket_number',
                 'ticket_tables.queue_number',
                 'ticket_tables.title',
                 'ticket_tables.description',
@@ -261,6 +263,7 @@ $slaCompliance = $totalSlaTickets > 0
 
             $query->where(function ($q) use ($search, $matchingUserIds) {
                 $q->where('ticket_tables.queue_number', 'like', "%{$search}%")
+                    ->orWhere('ticket_tables.ticket_number', 'like', "%{$search}%")
                     ->orWhere('ticket_tables.title',       'like', "%{$search}%")
                     ->orWhere('ticket_tables.description', 'like', "%{$search}%")
                     ->orWhere('ticket_tables.category',    'like', "%{$search}%")
@@ -297,6 +300,8 @@ $slaCompliance = $totalSlaTickets > 0
         }
 
         return DataTables::eloquent($query)
+            // Pencarian sudah ditangani di atas; filter otomatis akan di-AND dan membuang hasil
+            ->filter(fn() => null)
             ->addIndexColumn()
             ->addColumn(
                 'employee_name',
@@ -324,6 +329,7 @@ $slaCompliance = $totalSlaTickets > 0
                     ->join("{$hrxDb}.employees_tables as ord_exec_employees", 'ord_exec_employees.id', '=', 'ord_exec_users.employee_id')
                     ->orderBy('ord_exec_employees.employee_name', $order);
             })
+            ->addColumn('response_overdue', fn($t) => $t->is_response_overdue)
             ->editColumn(
                 'created_at',
                 fn($t) =>
@@ -422,10 +428,7 @@ $slaCompliance = $totalSlaTickets > 0
     private function findTicketByHash(string $hash): Tickets
     {
         $ticket = Tickets::with('user.employee')
-            ->whereRaw(
-                "SUBSTRING(SHA2(CONCAT(id, ?), 256), 1, 8) = ?",
-                [config('app.key'), $hash]
-            )
+            ->whereHash($hash)
             ->first();
 
         abort_if(!$ticket, 404, 'Ticket tidak ditemukan');
@@ -447,11 +450,8 @@ $slaCompliance = $totalSlaTickets > 0
         /** @var \App\Models\User $user */
         $user = Auth::user();
         $ticket = Tickets::with(['user.employee', 'executor.employee', 'attachments', 'executorAttachments','store'])
-            ->get()
-            ->first(fn($t) => hash_equals(
-                substr(hash('sha256', $t->id . config('app.key')), 0, 8),
-                $hash
-            ));
+            ->whereHash($hash)
+            ->first();
 
         if (!$ticket) {
             abort(404, 'Ticket not found');
@@ -488,11 +488,8 @@ public function show($hash)
     $user = Auth::user();
 
     $ticket = Tickets::with(['user.employee', 'attachments', 'executorAttachments', 'store'])
-        ->get()
-        ->first(fn($t) => hash_equals(
-            substr(hash('sha256', $t->id . config('app.key')), 0, 8),
-            $hash
-        ));
+        ->whereHash($hash)
+        ->first();
 
     if (!$ticket) {
         abort(404, 'Ticket not found');
@@ -527,6 +524,10 @@ $executor = $ticket->executor_id
     $isOpenStatus    = $ticket->status === 'Open';
     $isOverdueStatus = $ticket->status === 'Overdue';
 
+    // Durasi wajib saat tiket diambil, atau saat tiket Overdue dikembalikan ke Progress
+    $isExtension   = $isOverdueStatus && $request->input('status') === 'Progress';
+    $needsDuration = $isOpenStatus || $isExtension;
+
     $validated = $request->validate([
         'status'         => $isOverdueStatus ? 'required|in:Progress,Closed' : 'nullable',
         'category'       => 'required|in:Plumbing,Building,Mechanical Engineering,Others',
@@ -535,12 +536,17 @@ $executor = $ticket->executor_id
         'finished'       => 'nullable|date',
         'estimation'     => 'nullable|date',
         'estimation_to'  => 'nullable|date',
-        'duration_type'  => $isOpenStatus ? 'required|in:hour,day,week' : 'nullable|in:hour,day,week',
-        'duration_value' => $isOpenStatus ? 'required|integer|min:1'    : 'nullable|integer|min:1',
+        'duration_type'  => $needsDuration ? 'required|in:hour,day,week' : 'nullable|in:hour,day,week',
+        'duration_value' => $needsDuration ? 'required|integer|min:1'    : 'nullable|integer|min:1',
     ]);
 
-    // Duration & Auto Priority (hanya saat status Open)
-    if ($isOpenStatus) {
+    // Submit ganda / halaman usang: permintaan ke Progress tidak boleh menutup tiket yang sudah Progress
+    if ($ticket->status === 'Progress' && $request->input('status') === 'Progress') {
+        return redirect()->route('dashboard')->with('error', 'Ticket is already in progress');
+    }
+
+    // Duration & Auto Priority (priority hanya ditetapkan saat status Open)
+    if ($needsDuration) {
         $durationLimits = ['hour' => 24, 'day' => 6, 'week' => 4];
         $durationType   = $validated['duration_type'];
         $durationValue  = (int) $validated['duration_value'];
@@ -554,7 +560,7 @@ $executor = $ticket->executor_id
             return back()->withErrors(['duration_value' => 'Duration tidak valid'])->withInput();
         }
 
-        $autoPriority = match ($durationType) {
+        $autoPriority = $isExtension ? $ticket->priority : match ($durationType) {
             'hour'  => 'Low',
             'day'   => 'Medium',
             'week'  => 'High',
@@ -616,7 +622,7 @@ $executor = $ticket->executor_id
     }
 
     // Database Transaction
-    DB::transaction(function () use (
+    $updated = DB::transaction(function () use (
         $validated,
         $ticket,
         $status,
@@ -626,16 +632,28 @@ $executor = $ticket->executor_id
         $durationType,
         $durationValue,
         $autoEstimation,
-        $autoPriority
+        $autoPriority,
+        $isExtension
     ) {
-        if ($oldStatus === 'Open') {
-            $estimation   = $autoEstimation;
+        // Kunci baris lalu pastikan status belum diubah request lain atau scheduler
+        $current = Tickets::whereKey($ticket->id)->lockForUpdate()->first();
+
+        if ($current?->status !== $oldStatus) {
+            return false;
+        }
+
+        // Tenggat awal: ditetapkan sekali, tidak ikut berubah saat tiket diperpanjang
+        $slaDueAt = $ticket->sla_due_at ?? $ticket->estimation_to;
+
+        if ($oldStatus === 'Open' || $isExtension) {
+            $start        = $isExtension ? now() : $autoEstimation;
+            $estimation   = $isExtension ? ($ticket->estimation ?? $start) : $start;
             $estimationTo = match ($durationType) {
-                'hour'  => $estimation->copy()->addHours($durationValue),
-                'day'   => $estimation->copy()->addDays($durationValue),
-                'week'  => $estimation->copy()->addWeeks($durationValue),
-                default => $estimation->copy()->addHours($durationValue),
+                'day'   => $start->copy()->addDays($durationValue),
+                'week'  => $start->copy()->addWeeks($durationValue),
+                default => $start->copy()->addHours($durationValue),
             };
+            $slaDueAt ??= $estimationTo;
         } else {
             $estimation   = $ticket->estimation;
             $estimationTo = $ticket->estimation_to;
@@ -651,13 +669,15 @@ $executor = $ticket->executor_id
             'finished'       => $finished,
             'estimation'     => $estimation,
             'estimation_to'  => $estimationTo,
-            'executor_id'    => $user->id,
+            'sla_due_at'     => $slaDueAt,
+            // Executor ditetapkan saat tiket diambil, tidak pindah ke orang yang menutup/memperpanjang
+            'executor_id'    => $oldStatus === 'Open' ? $user->id : ($current->executor_id ?? $user->id),
             'duration_type'  => $durationType,
             'duration_value' => $durationValue,
             'priority'       => $autoPriority,
         ];
 
-        if ($oldStatus === 'Open' && $status === 'Progress') {
+        if ($status === 'Progress') {
             $data['progressed_at'] = $progressedAt;
         }
 
@@ -670,8 +690,18 @@ $executor = $ticket->executor_id
             'priority'      => $autoPriority,
             'estimation_to' => optional($estimationTo)->toDateTimeString(),
             'finished'      => optional($finished)->toDateTimeString(),
+            'updated_by'    => $user->id,
+            'executor_id'   => $ticket->executor_id,
         ]);
+
+        return true;
     });
+
+    if (!$updated) {
+        Log::warning('TICKET_UPDATE_CONFLICT', ['ticket_id' => $ticket->id, 'user_id' => $user->id]);
+
+        return back()->withInput()->with('error', 'Ticket was changed by someone else. Please check it and try again.');
+    }
 
     $ticket->refresh();
 
@@ -682,7 +712,7 @@ $executor = $ticket->executor_id
         $hash             = $this->generateTicketHash($ticket->id);
         $adminUrl         = route('editopenticketforadmin', $hash);
         $reviewUrl        = route('reviewtickets', $hash);
-        $executorName     = $user->employee->employee_name ?? $user->username;
+        $executorName     = $ticket->executor?->employee?->employee_name ?? $ticket->executor?->username ?? '-';
         $formattedDate    = $ticket->created_at?->timezone('Asia/Makassar')?->format('d-m-Y H:i') ?? '-';
         $finishedDate     = $ticket->finished?->timezone('Asia/Makassar')?->format('d-m-Y H:i') ?? '-';
         $estimationDate   = $ticket->estimation?->timezone('Asia/Makassar')?->format('d-m-Y H:i') ?? '-';
@@ -711,6 +741,7 @@ $executor = $ticket->executor_id
         $message = implode("\n", [
             $titleMessage,
             "Date : {$formattedDate}",
+            "Ticket No : {$ticket->ticket_number}",
             "Queue : {$ticket->queue_number}",
             "User : {$userName}",
             "Location : {$locationName}",
@@ -731,7 +762,7 @@ $executor = $ticket->executor_id
         Http::timeout(15)->post('http://127.0.0.1:3000/send-message', [
             'group_id' => '120363424946872780@g.us',
             'text'     => $message,
-        ]);
+        ])->throw();
 
         Log::info('WA_UPDATE_SUCCESS', [
             'ticket_id' => $ticket->id,

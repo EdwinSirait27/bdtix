@@ -50,6 +50,7 @@
                         </div>
                         <div>
                             <h3 class="text-lg font-medium text-ink">Title : {{ $ticket->title }}</h3>
+                            <p class="text-sm text-slate-400">Ticket No : {{ $ticket->ticket_number ?? '-' }}</p>
                             <p class="text-sm text-slate-400">Ticket Queue Number : {{ $ticket->queue_number }}</p>
                             <p class="text-sm text-slate-400">Date : {{ $ticket->created_at->format('d F Y H:i') }}</p>
                         </div>
@@ -93,7 +94,7 @@
                     <div>
                         <p class="text-xs text-slate-500 mb-1">Estimation</p>
                         <p class="text-sm font-medium text-slate-300">
-                            {{ $ticket->estimation->format('d F Y H:i') }}
+                            {{ $ticket->estimation?->format('d F Y H:i') ?? '-' }}
                         </p>
                     </div>
                     <div>
@@ -105,7 +106,7 @@
                     <div>
                         <p class="text-xs text-slate-500 mb-1">Finished</p>
                         <p class="text-sm font-medium text-slate-300">
-                            {{ $ticket->finished->format('d F Y H:i') }}
+                            {{ $ticket->finished?->format('d F Y H:i') ?? '-' }}
                         </p>
                     </div>
                 </div>
@@ -533,7 +534,6 @@ function closePreviewModalForExecutor() {
                 });
             </script>
         @endpush
-    @endsection
 @endrole
 @role('admin|executor')
     <div class="px-4 space-y-6 pb-8 max-w-3xl mx-auto">
@@ -549,6 +549,7 @@ function closePreviewModalForExecutor() {
                     </div>
                     <div>
                         <h3 class="text-lg font-medium text-ink">Title : {{ $ticket->title }}</h3>
+                        <p class="text-sm text-slate-400">Ticket No : {{ $ticket->ticket_number ?? '-' }}</p>
                         <p class="text-sm text-slate-400">Ticket Queue Number : {{ $ticket->queue_number }}</p>
                         <p class="text-sm text-slate-400">Date : {{ $ticket->created_at->format('d F Y H:i') }}</p>
                     </div>
@@ -589,7 +590,7 @@ function closePreviewModalForExecutor() {
                 <div>
                     <p class="text-xs text-slate-500 mb-1">Estimation</p>
                     <p class="text-sm font-medium text-slate-300">
-                        {{ $ticket->estimation->format('d F Y H:i') }}
+                        {{ $ticket->estimation?->format('d F Y H:i') ?? '-' }}
                     </p>
                 </div>
                 <div>
@@ -602,7 +603,7 @@ function closePreviewModalForExecutor() {
                 <div>
                     <p class="text-xs text-slate-500 mb-1">Finished</p>
                     <p class="text-sm font-medium text-slate-300">
-                        {{ $ticket->finished->format('d F Y H:i') }}
+                        {{ $ticket->finished?->format('d F Y H:i') ?? '-' }}
                     </p>
                 </div>
             </div>
@@ -970,5 +971,5 @@ function closePreviewModalForExecutor() {
             });
         </script>
     @endpush
-@endsection
 @endrole
+@endsection
