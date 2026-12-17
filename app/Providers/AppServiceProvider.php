@@ -49,5 +49,19 @@ class AppServiceProvider extends ServiceProvider
         if (! $this->app->environment('local')) {
             URL::forceScheme('https');
         }
+         // Token bot WA (Authorization: Bearer) otomatis untuk semua request ke
+  // bot di 127.0.0.1:3000 — dibutuhkan requireToken() di /opt/bots/wa-bot.
+  \Illuminate\Support\Facades\Http::globalRequestMiddleware(
+      function (\Psr\Http\Message\RequestInterface $request) {
+          $uri = $request->getUri();
+          $token = config('services.whatsapp.token');
+
+          if ($token && $uri->getPort() === 3000 && in_array($uri->getHost(), ['127.0.0.1', 'localhost'], true)) {
+              return $request->withHeader('Authorization', 'Bearer ' . $token);
+          }
+
+          return $request;
+      }
+  );
     }
 }

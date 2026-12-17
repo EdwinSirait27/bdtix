@@ -61,6 +61,7 @@ return [
         'enabled' => env('WHATSAPP_ENABLED', false),
         'endpoint' => env('WHATSAPP_ENDPOINT', 'http://127.0.0.1:3000/send-message'),
         'group_id' => env('WHATSAPP_GROUP_ID', '120363424946872780@g.us'),
+        'token'    => env('WA_BOT_TOKEN'),
     ],
 
 ];
